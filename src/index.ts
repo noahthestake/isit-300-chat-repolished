@@ -1,5 +1,6 @@
 import { mkdirSync } from 'node:fs'
 import { Database } from 'bun:sqlite'
+// import { bcrypt } from 'bcryptjs'
 import { Hono } from 'hono'
 import { serveStatic } from 'hono/bun'
 import { cors } from 'hono/cors'
@@ -22,7 +23,14 @@ db.exec(`
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     body TEXT NOT NULL,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-  )
+  );
+
+  CREATE TABLE IF NOT EXISTS users (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    email TEXT NOT NULL UNIQUE,
+    password_hash TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  );
 `)
 
 db.run(`
@@ -36,8 +44,55 @@ db.run(`
 `);
 
 
+
 app.get('/api/v1/health', (c) => c.json({ ok: true }))
 app.get('/hello', (c) => c.json({message:'hey there!'}))
+
+app.get('/login', async (c) => {
+  const loginHtml = await Bun.file('frontend/login.html').text()
+  return c.html(loginHtml)
+})
+app.post('/api/login', async (c) => {
+  //accept email and password
+  //hash password
+  //check if user exists
+  //if user exists, check if password is correct
+  //if password is correct, return user
+  //if passowrd is incorrect, return error
+  //if user does not exist, return error
+  //return user
+
+  const body = (await c.req.json().catch(() => ({}))) as {
+    email?: string
+    password?: string
+  }
+
+  const email = (body.email ?? '').trim()
+  const password = body.password ?? ''
+
+  if (!email || !password) {
+    return c.json({ received: false, status: 'Email and password are required' }, 400)
+  }
+
+  return c.json({
+    received: true,
+    email: email,
+    status: 'Credentials received by server'
+  })
+
+//   const user = db.query('SELECT id, email, password_hash FROM users WHERE email = ?').get(email) as { id: number; email: string; password_hash: string } | undefined
+//   if (!user) {
+//     return c.json({ error: 'User not found' }, 404)
+//   }
+
+//   if (await bcrypt.compareSync(password, user.password_hash)) {
+//     return c.json({ error: 'Incorrect password' }, 401)
+//   }
+
+  // return c.json({ ok: true, user: { id: user.id, email: user.email } })
+})
+
+// app.post('/api/register', async (c) => {}) 
 
 app.get('/api/notes', (c) => {
   const rows = db.query('SELECT id, body, created_at FROM notes ORDER BY created_at DESC').all() as Note[]
@@ -145,6 +200,7 @@ app.delete('/api/chats/:id', (c) => {
 });
 
 app.use('/*', serveStatic({ root: './public' }))
+app.use('/*', serveStatic({ root: './frontend' }))
 
 export default {
   port: 3000,

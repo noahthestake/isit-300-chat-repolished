@@ -18,6 +18,7 @@ body.chat-page {
   margin: 0;
   height: 100vh;
   display: flex;
+  flex-direction: column;
   font-family: Arial, sans-serif;
   background: #eef6f1;
   color: #14231f;
@@ -204,4 +205,24 @@ body.login-page {
 
 #loginError {
   color: red;
+}
+
+#chat-panel {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+#chat-panel[hidden] {
+  display: none;
+}
+
+.status-error {
+  color: #b42318;
+}
+
+#auth-bar {
+  padding: 12px 16px;
+  background: #f7fbf8;
+  border-bottom: 1px solid #c5d7cd;
 }

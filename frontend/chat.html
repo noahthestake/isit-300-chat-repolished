@@ -5,7 +5,10 @@
         <title>Chat</title>
     </head>
     <body class="chat-page">
+        <div id="auth-bar" class="auth-bar" hidden></div>
+        <div id="chat-panel">
         <aside id="chat-sidebar">
+            <p><a href="/index.html">Notes</a></p>
             <button type="button" id="new-chat-button">New Chat</button>
             <ul id="saved-chats-list"></ul>
         </aside>
@@ -19,7 +22,7 @@
                 <button type="submit" id="send-btn">Send</button>
             </form>
         </main>
-
+        </div>
     <script>
         const API_BASE = 'http://localhost:3000';
         const chatBox = document.getElementById("chat-box");
@@ -29,6 +32,8 @@
         const savedChatsList = document.getElementById('saved-chats-list');
         const newChatButton = document.getElementById('new-chat-button');
         const waitingIndicator = document.getElementById('waiting-indicator');
+        const authBar = document.getElementById('auth-bar');
+        const chatPanel = document.getElementById('chat-panel');
         let activeChatId = null;
         let isWaitingForReply = false;
 
@@ -39,9 +44,51 @@
             chatBox.appendChild(p);
             chatBox.scrollTop = chatBox.scrollHeight;
         }
+        async function apiFetch(path, options = {}) {
+            const response = await fetch(`${API_BASE}${path}`, {
+                ...options,
+                credentials: 'include',
+                headers: {
+                    ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+                    ...options.headers,
+                },
+            });
+            const data = await response.json().catch(() => ({}));
+            return { response, data };
+        }
+        function isUnauthenticated(response, data) {
+            return response.status === 401 || data.error === 'unauthenticated';
+        }
+
+        function showUnauthenticated(message) {
+            chatPanel.hidden = true;
+            authBar.hidden = false;
+            authBar.innerHTML = `<p class="status-error">${message || 'Sign in required to access chat.'}</p>
+                <p><a href="/login.html">Log in</a> or <a href="/register.html">register</a> to use chat.</p>`;
+        }
+
+        function showAuthenticated(email) {
+            chatPanel.hidden = false;
+            authBar.hidden = false;
+            authBar.innerHTML = `<p>Signed in as <strong>${email}</strong>.
+                <button type="button" id="logout-btn">Log out</button></p>`;
+            document.getElementById('logout-btn')?.addEventListener('click', logout);
+        }
+
+        async function logout() {
+            await apiFetch('/api/logout', { method: 'POST' });
+            window.location.href = '/login.html';
+        }
         async function getSavedChats() {
-            const savedChatsResponse = await fetch(`${API_BASE}/api/chats`);
-            const savedChats = await savedChatsResponse.json();
+            const { response: savedChatsResponse, data } = await apiFetch('/api/chats');
+            if (isUnauthenticated(savedChatsResponse, data)) {
+                showUnauthenticated(data.message);
+                return;
+            }
+            const email = data.user?.email || 'signed-in user';
+            showAuthenticated(email);
+
+            const savedChats = Array.isArray(data.chats) ? data.chats : [];
             savedChatsList.innerHTML = '';
 
             for (let i = 0; i < savedChats.length; i++) {
@@ -70,8 +117,11 @@
         async function openSavedChat(selectedChatId) {
             if (isWaitingForReply) return;
             activeChatId = selectedChatId;
-            const chatResponse = await fetch(`${API_BASE}/api/chats/${selectedChatId}`);
-            const selectedChat = await chatResponse.json();
+            const { response: chatResponse, data: selectedChat } = await apiFetch(`/api/chats/${selectedChatId}`);
+            if (isUnauthenticated(chatResponse, selectedChat)) {
+                showUnauthenticated(selectedChat.message);
+                return;
+            }
             if (activeChatId !== selectedChatId) return;
             chatBox.innerHTML = '';
             for (let i = 0; i < selectedChat.messages.length; i++) {
@@ -83,8 +133,11 @@
 
         async function createNewChat() {
             if (isWaitingForReply) return;
-            const createResponse = await fetch(`${API_BASE}/api/chats`, { method: 'POST' });
-            const createdChat = await createResponse.json();
+            const { response: createResponse, data: createdChat } = await apiFetch('/api/chats', { method: 'POST' });
+            if (isUnauthenticated(createResponse, createdChat)) {
+                showUnauthenticated(createdChat.message);
+                return;
+            }
             activeChatId = createdChat.id;
             chatBox.innerHTML = '';
             await getSavedChats();
@@ -92,7 +145,11 @@
 
         async function deleteSavedChat(chatIdToDelete) {
             if (isWaitingForReply) return;
-            await fetch(`${API_BASE}/api/chats/${chatIdToDelete}`, { method: 'DELETE' });
+            const { response: deleteResponse, data: deleteResult } = await apiFetch(`/api/chats/${chatIdToDelete}`, { method: 'DELETE' });
+            if (isUnauthenticated(deleteResponse, deleteResult)) {
+                showUnauthenticated(deleteResult.message);
+                return;
+            }
             if (activeChatId === chatIdToDelete) {
                 activeChatId = null;
                 chatBox.innerHTML = '';
@@ -108,6 +165,7 @@
             if (!messageText || isWaitingForReply) return;
             if (!activeChatId) {
                 await createNewChat();
+                if (!activeChatId) return;
             }
 
             appendMessage('user', messageText);
@@ -119,13 +177,14 @@
 
             // fetch
             try {
-                const response = await fetch(`${API_BASE}/api/chat`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ chatId: activeChatId, userMessage: messageText })
-                })
-
-                const data = await response.json();
+                const { response, data } = await apiFetch('/api/chat', {
+                 method: 'POST',
+                 body: JSON.stringify({ chatId: activeChatId, userMessage: messageText })
+                });
+                if (isUnauthenticated(response, data)) {
+                    showUnauthenticated(data.message);
+                    return;
+                }
 
                 if ( !response.ok || data.error ) {
                     appendMessage('error', data.error || `Server returned ${response.status}`)

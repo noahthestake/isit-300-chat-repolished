@@ -4,7 +4,6 @@
   <meta charset="utf-8">
   <title>Login</title>
   <link rel="stylesheet" href="styles.css">
-  <script src="app.js" defer></script>
 </head>
 <body>
   <h1>Login</h1>
@@ -16,5 +15,34 @@
     <button type="submit">Login</button>
   </form>
   <p id="loginError"></p>
+  <p><a href="/register.html">Register</a> · <a href="/index.html">Home</a></p>
+  <script>
+    const loginForm = document.getElementById('accountLoginForm')
+    const emailInput = document.getElementById('accountEmail')
+    const passwordInput = document.getElementById('accountPassword')
+    const loginError = document.getElementById('loginError')
+
+    loginForm.addEventListener('submit', async (event) => {
+      event.preventDefault()
+
+      const response = await fetch('http://localhost:3000/api/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          email: emailInput.value.trim(),
+          password: passwordInput.value
+        })
+      })
+
+      if (!response.ok) {
+        loginError.textContent = 'Username and/or password is incorrect.'
+        passwordInput.value = ''
+        return
+      }
+
+      window.location.href = '/index.html'
+    })
+  </script>
 </body>
 </html>
